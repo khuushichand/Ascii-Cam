@@ -16,6 +16,7 @@ export default function AsciiCam() {
   const [started, setStarted] = useState(false);
   const [cols, setCols] = useState(100);
   const [density, setDensity] = useState(ALL_ASCII_CHARS.length);
+  const [brightness, setBrightness] = useState(0);
 
   const CHAR_ASPECT = 0.5;
 
@@ -75,8 +76,9 @@ export default function AsciiCam() {
           const r = pixels[idx];
           const g = pixels[idx + 1];
           const b = pixels[idx + 2];
-          const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
-          art += brightnessToChar(brightness, chars);
+          const raw = 0.299 * r + 0.587 * g + 0.114 * b;
+          const adjusted = Math.min(255, Math.max(0, raw + brightness));
+          art += brightnessToChar(adjusted, chars);
         }
         art += "\n";
       }
@@ -92,7 +94,7 @@ export default function AsciiCam() {
         cancelAnimationFrame(animFrameRef.current);
       }
     };
-  }, [started, cols, density]);
+  }, [started, cols, density, brightness]);
 
   useEffect(() => {
     return () => {
@@ -159,6 +161,30 @@ export default function AsciiCam() {
               onChange={(e) => setDensity(Number(e.target.value))}
               className="accent-green-500 flex-1"
             />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <label htmlFor="brightness-range" className="w-32 shrink-0">
+              Brightness: {brightness > 0 ? `+${brightness}` : brightness}
+            </label>
+            <input
+              id="brightness-range"
+              type="range"
+              min={-128}
+              max={128}
+              step={4}
+              value={brightness}
+              onChange={(e) => setBrightness(Number(e.target.value))}
+              className="accent-green-500 flex-1"
+            />
+            {brightness !== 0 && (
+              <button
+                onClick={() => setBrightness(0)}
+                className="text-green-700 hover:text-green-400 text-xs transition-colors"
+              >
+                reset
+              </button>
+            )}
           </div>
 
           <div className="text-green-700 text-center tracking-widest">
