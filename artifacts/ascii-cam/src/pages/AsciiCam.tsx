@@ -15,6 +15,61 @@ function triggerDownload(url: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function Slider({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  displayValue,
+  onReset,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+  displayValue?: string;
+  onReset?: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between">
+        <label htmlFor={id} className="text-xs font-medium text-zinc-400 uppercase tracking-wider">
+          {label}
+        </label>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-mono text-emerald-400 bg-zinc-800 px-2 py-0.5 rounded">
+            {displayValue ?? value}
+          </span>
+          {onReset && (
+            <button
+              onClick={onReset}
+              className="text-xs text-zinc-600 hover:text-zinc-300 transition-colors"
+            >
+              reset
+            </button>
+          )}
+        </div>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full h-1.5 appearance-none rounded-full bg-zinc-700 accent-emerald-500 cursor-pointer"
+      />
+    </div>
+  );
+}
+
 export default function AsciiCam() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -27,7 +82,6 @@ export default function AsciiCam() {
   const [brightness, setBrightness] = useState(0);
 
   const CHAR_ASPECT = 0.5;
-
   const activeChars = ALL_ASCII_CHARS.slice(0, density);
 
   const startCamera = useCallback(async () => {
@@ -39,10 +93,8 @@ export default function AsciiCam() {
         setStarted(true);
         setError("");
       }
-    } catch (err) {
-      setError(
-        "Could not access camera. Please allow camera permissions and try again."
-      );
+    } catch {
+      setError("Camera access denied. Please allow permissions and try again.");
     }
   }, []);
 
@@ -50,7 +102,6 @@ export default function AsciiCam() {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || !started) return;
-
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -59,24 +110,19 @@ export default function AsciiCam() {
         animFrameRef.current = requestAnimationFrame(renderFrame);
         return;
       }
-
       const vidW = video.videoWidth;
       const vidH = video.videoHeight;
       if (!vidW || !vidH) {
         animFrameRef.current = requestAnimationFrame(renderFrame);
         return;
       }
-
       const rows = Math.floor(cols * CHAR_ASPECT * (vidH / vidW));
       canvas.width = cols;
       canvas.height = rows;
-
       ctx.drawImage(video, 0, 0, cols, rows);
       const imageData = ctx.getImageData(0, 0, cols, rows);
       const pixels = imageData.data;
-
       const chars = ALL_ASCII_CHARS.slice(0, density);
-
       let art = "";
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
@@ -90,25 +136,20 @@ export default function AsciiCam() {
         }
         art += "\n";
       }
-
       setAsciiArt(art);
       animFrameRef.current = requestAnimationFrame(renderFrame);
     }
 
     animFrameRef.current = requestAnimationFrame(renderFrame);
-
     return () => {
-      if (animFrameRef.current !== null) {
-        cancelAnimationFrame(animFrameRef.current);
-      }
+      if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
     };
   }, [started, cols, density, brightness]);
 
   useEffect(() => {
     return () => {
-      if (videoRef.current && videoRef.current.srcObject) {
-        const tracks = (videoRef.current.srcObject as MediaStream).getTracks();
-        tracks.forEach((t) => t.stop());
+      if (videoRef.current?.srcObject) {
+        (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
       }
     };
   }, []);
@@ -126,155 +167,174 @@ export default function AsciiCam() {
     const offscreen = document.createElement("canvas");
     const ctx = offscreen.getContext("2d");
     if (!ctx) return;
-
     ctx.font = `${fontSize}px monospace`;
     const charWidth = ctx.measureText("W").width;
-    const lineHeight = fontSize;
-
     offscreen.width = Math.ceil(charWidth * (lines[0]?.length ?? 0));
-    offscreen.height = lineHeight * lines.length;
-
-    ctx.fillStyle = "#000000";
+    offscreen.height = fontSize * lines.length;
+    ctx.fillStyle = "#09090b";
     ctx.fillRect(0, 0, offscreen.width, offscreen.height);
-    ctx.fillStyle = "#4ade80";
+    ctx.fillStyle = "#34d399";
     ctx.font = `${fontSize}px monospace`;
     ctx.textBaseline = "top";
-
-    lines.forEach((line, i) => {
-      ctx.fillText(line, 0, i * lineHeight);
-    });
-
+    lines.forEach((line, i) => ctx.fillText(line, 0, i * fontSize));
     offscreen.toBlob((blob) => {
       if (!blob) return;
       triggerDownload(URL.createObjectURL(blob), `ascii-cam-${Date.now()}.png`);
     });
   }, [asciiArt]);
 
+  const fontSize = Math.max(5, Math.floor(700 / cols));
+
   return (
-    <div className="min-h-screen bg-black text-green-400 flex flex-col items-center p-4">
-      <h1 className="text-2xl font-mono font-bold mt-4 mb-2 tracking-widest text-green-300">
-        ASCII CAM
-      </h1>
-      <p className="text-xs font-mono text-green-600 mb-4">
-        Real-time webcam to ASCII art
-      </p>
-
-      {!started && (
-        <button
-          onClick={startCamera}
-          className="mt-4 px-6 py-3 bg-green-700 hover:bg-green-600 text-black font-mono font-bold rounded transition-colors text-sm"
-        >
-          START CAMERA
-        </button>
-      )}
-
-      {error && (
-        <p className="mt-4 text-red-400 font-mono text-sm text-center max-w-sm">
-          {error}
-        </p>
-      )}
-
-      {started && (
-        <div className="flex flex-col gap-2 mb-4 w-full max-w-md font-mono text-xs text-green-500">
-          <div className="flex items-center gap-3">
-            <label htmlFor="cols-range" className="w-32 shrink-0">
-              Width: {cols} chars
-            </label>
-            <input
-              id="cols-range"
-              type="range"
-              min={40}
-              max={160}
-              step={5}
-              value={cols}
-              onChange={(e) => setCols(Number(e.target.value))}
-              className="accent-green-500 flex-1"
-            />
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+      {/* Header */}
+      <header className="border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-zinc-100">ASCII Cam</h1>
+          <p className="text-xs text-zinc-500 mt-0.5">Real-time webcam to ASCII art</p>
+        </div>
+        {asciiArt && (
+          <div className="flex gap-2">
+            <button
+              onClick={downloadTxt}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200 transition-colors"
+            >
+              <span>↓</span> .txt
+            </button>
+            <button
+              onClick={downloadPng}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+            >
+              <span>↓</span> .png
+            </button>
           </div>
+        )}
+      </header>
 
-          <div className="flex items-center gap-3">
-            <label htmlFor="density-range" className="w-32 shrink-0">
-              Density: {density} chars
-            </label>
-            <input
-              id="density-range"
-              type="range"
-              min={2}
-              max={ALL_ASCII_CHARS.length}
-              step={1}
-              value={density}
-              onChange={(e) => setDensity(Number(e.target.value))}
-              className="accent-green-500 flex-1"
-            />
-          </div>
-
-          <div className="flex items-center gap-3">
-            <label htmlFor="brightness-range" className="w-32 shrink-0">
-              Brightness: {brightness > 0 ? `+${brightness}` : brightness}
-            </label>
-            <input
-              id="brightness-range"
-              type="range"
-              min={-128}
-              max={128}
-              step={4}
-              value={brightness}
-              onChange={(e) => setBrightness(Number(e.target.value))}
-              className="accent-green-500 flex-1"
-            />
-            {brightness !== 0 && (
+      <div className="flex flex-1 overflow-hidden">
+        {/* ASCII Display */}
+        <main className="flex-1 flex items-center justify-center bg-zinc-950 overflow-auto p-4">
+          {!started && !error && (
+            <div className="flex flex-col items-center gap-6 text-center">
+              <div className="w-20 h-20 rounded-full border-2 border-dashed border-zinc-700 flex items-center justify-center text-3xl text-zinc-600">
+                ◉
+              </div>
+              <div>
+                <p className="text-zinc-300 font-medium mb-1">No camera feed</p>
+                <p className="text-zinc-600 text-sm">Allow access to start streaming</p>
+              </div>
               <button
-                onClick={() => setBrightness(0)}
-                className="text-green-700 hover:text-green-400 text-xs transition-colors"
+                onClick={startCamera}
+                className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-medium rounded-lg text-sm transition-colors"
               >
-                reset
+                Start Camera
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
-          <div className="text-green-700 text-center tracking-widest">
-            Using:{" "}
-            <span className="text-green-400">
-              {activeChars === " " ? "[ space ]" : activeChars}
-            </span>
-          </div>
-        </div>
-      )}
+          {error && (
+            <div className="flex flex-col items-center gap-4 text-center max-w-sm">
+              <div className="w-12 h-12 rounded-full bg-red-900/30 border border-red-800 flex items-center justify-center text-red-400 text-xl">
+                ✕
+              </div>
+              <p className="text-red-400 text-sm">{error}</p>
+              <button
+                onClick={startCamera}
+                className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg text-sm transition-colors"
+              >
+                Try Again
+              </button>
+            </div>
+          )}
 
-      {asciiArt && (
-        <div className="flex gap-3 mb-4">
-          <button
-            onClick={downloadTxt}
-            className="px-4 py-2 border border-green-700 hover:border-green-400 hover:text-green-300 text-green-600 font-mono text-xs rounded transition-colors"
-          >
-            ↓ Download .txt
-          </button>
-          <button
-            onClick={downloadPng}
-            className="px-4 py-2 border border-green-700 hover:border-green-400 hover:text-green-300 text-green-600 font-mono text-xs rounded transition-colors"
-          >
-            ↓ Download .png
-          </button>
-        </div>
-      )}
+          {started && !asciiArt && (
+            <p className="text-zinc-600 text-sm animate-pulse font-mono">Initializing...</p>
+          )}
+
+          {asciiArt && (
+            <pre
+              className="font-mono leading-none text-emerald-400 select-none"
+              style={{ fontSize: `${fontSize}px` }}
+            >
+              {asciiArt}
+            </pre>
+          )}
+        </main>
+
+        {/* Controls Sidebar */}
+        {started && (
+          <aside className="w-64 shrink-0 border-l border-zinc-800 bg-zinc-900 flex flex-col">
+            <div className="px-4 py-3 border-b border-zinc-800">
+              <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Controls</p>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-6">
+              {/* Width */}
+              <Slider
+                id="cols-range"
+                label="Width"
+                value={cols}
+                min={40}
+                max={160}
+                step={5}
+                onChange={setCols}
+                displayValue={`${cols} chars`}
+              />
+
+              {/* Density */}
+              <div className="flex flex-col gap-1.5">
+                <Slider
+                  id="density-range"
+                  label="Density"
+                  value={density}
+                  min={2}
+                  max={ALL_ASCII_CHARS.length}
+                  step={1}
+                  onChange={setDensity}
+                  displayValue={`${density} chars`}
+                />
+                <div className="font-mono text-xs text-zinc-600 bg-zinc-800/60 rounded px-2 py-1 tracking-widest truncate">
+                  {activeChars === " " ? "[ space ]" : activeChars}
+                </div>
+              </div>
+
+              {/* Brightness */}
+              <Slider
+                id="brightness-range"
+                label="Brightness"
+                value={brightness}
+                min={-128}
+                max={128}
+                step={4}
+                onChange={setBrightness}
+                displayValue={brightness > 0 ? `+${brightness}` : String(brightness)}
+                onReset={brightness !== 0 ? () => setBrightness(0) : undefined}
+              />
+
+              <div className="border-t border-zinc-800 pt-4 flex flex-col gap-2">
+                <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">Export</p>
+                <button
+                  onClick={downloadTxt}
+                  disabled={!asciiArt}
+                  className="w-full py-2 text-xs font-medium rounded-md border border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                >
+                  Download .txt
+                </button>
+                <button
+                  onClick={downloadPng}
+                  disabled={!asciiArt}
+                  className="w-full py-2 text-xs font-medium rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed text-white transition-colors"
+                >
+                  Download .png
+                </button>
+              </div>
+            </div>
+          </aside>
+        )}
+      </div>
 
       <video ref={videoRef} className="hidden" playsInline muted />
       <canvas ref={canvasRef} className="hidden" />
-
-      {asciiArt && (
-        <pre
-          className="font-mono leading-none text-green-400 overflow-auto max-w-full"
-          style={{ fontSize: `${Math.max(5, Math.floor(700 / cols))}px` }}
-        >
-          {asciiArt}
-        </pre>
-      )}
-
-      {started && !asciiArt && (
-        <p className="font-mono text-green-600 text-sm mt-8 animate-pulse">
-          Loading camera...
-        </p>
-      )}
     </div>
   );
 }
