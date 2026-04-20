@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 
-const ASCII_CHARS = "@#S%?*+;:,. ";
+const ALL_ASCII_CHARS = "@#S%?*+;:,. ";
 
-function brightnessToChar(brightness: number): string {
-  const index = Math.floor((brightness / 255) * (ASCII_CHARS.length - 1));
-  return ASCII_CHARS[index];
+function brightnessToChar(brightness: number, chars: string): string {
+  const index = Math.floor((brightness / 255) * (chars.length - 1));
+  return chars[index];
 }
 
 export default function AsciiCam() {
@@ -15,8 +15,11 @@ export default function AsciiCam() {
   const [error, setError] = useState<string>("");
   const [started, setStarted] = useState(false);
   const [cols, setCols] = useState(100);
+  const [density, setDensity] = useState(ALL_ASCII_CHARS.length);
 
   const CHAR_ASPECT = 0.5;
+
+  const activeChars = ALL_ASCII_CHARS.slice(0, density);
 
   const startCamera = useCallback(async () => {
     try {
@@ -63,6 +66,8 @@ export default function AsciiCam() {
       const imageData = ctx.getImageData(0, 0, cols, rows);
       const pixels = imageData.data;
 
+      const chars = ALL_ASCII_CHARS.slice(0, density);
+
       let art = "";
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
@@ -71,7 +76,7 @@ export default function AsciiCam() {
           const g = pixels[idx + 1];
           const b = pixels[idx + 2];
           const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
-          art += brightnessToChar(brightness);
+          art += brightnessToChar(brightness, chars);
         }
         art += "\n";
       }
@@ -87,7 +92,7 @@ export default function AsciiCam() {
         cancelAnimationFrame(animFrameRef.current);
       }
     };
-  }, [started, cols]);
+  }, [started, cols, density]);
 
   useEffect(() => {
     return () => {
@@ -123,18 +128,45 @@ export default function AsciiCam() {
       )}
 
       {started && (
-        <div className="flex items-center gap-3 mb-4 font-mono text-xs text-green-500">
-          <label htmlFor="cols-range">Width: {cols} chars</label>
-          <input
-            id="cols-range"
-            type="range"
-            min={40}
-            max={160}
-            step={5}
-            value={cols}
-            onChange={(e) => setCols(Number(e.target.value))}
-            className="accent-green-500"
-          />
+        <div className="flex flex-col gap-2 mb-4 w-full max-w-md font-mono text-xs text-green-500">
+          <div className="flex items-center gap-3">
+            <label htmlFor="cols-range" className="w-32 shrink-0">
+              Width: {cols} chars
+            </label>
+            <input
+              id="cols-range"
+              type="range"
+              min={40}
+              max={160}
+              step={5}
+              value={cols}
+              onChange={(e) => setCols(Number(e.target.value))}
+              className="accent-green-500 flex-1"
+            />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <label htmlFor="density-range" className="w-32 shrink-0">
+              Density: {density} chars
+            </label>
+            <input
+              id="density-range"
+              type="range"
+              min={2}
+              max={ALL_ASCII_CHARS.length}
+              step={1}
+              value={density}
+              onChange={(e) => setDensity(Number(e.target.value))}
+              className="accent-green-500 flex-1"
+            />
+          </div>
+
+          <div className="text-green-700 text-center tracking-widest">
+            Using:{" "}
+            <span className="text-green-400">
+              {activeChars === " " ? "[ space ]" : activeChars}
+            </span>
+          </div>
         </div>
       )}
 
