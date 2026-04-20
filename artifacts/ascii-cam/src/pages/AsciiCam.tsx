@@ -7,6 +7,14 @@ function brightnessToChar(brightness: number, chars: string): string {
   return chars[index];
 }
 
+function triggerDownload(url: string, filename: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function AsciiCam() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -105,6 +113,43 @@ export default function AsciiCam() {
     };
   }, []);
 
+  const downloadTxt = useCallback(() => {
+    if (!asciiArt) return;
+    const blob = new Blob([asciiArt], { type: "text/plain" });
+    triggerDownload(URL.createObjectURL(blob), `ascii-cam-${Date.now()}.txt`);
+  }, [asciiArt]);
+
+  const downloadPng = useCallback(() => {
+    if (!asciiArt) return;
+    const lines = asciiArt.split("\n").filter(Boolean);
+    const fontSize = 12;
+    const offscreen = document.createElement("canvas");
+    const ctx = offscreen.getContext("2d");
+    if (!ctx) return;
+
+    ctx.font = `${fontSize}px monospace`;
+    const charWidth = ctx.measureText("W").width;
+    const lineHeight = fontSize;
+
+    offscreen.width = Math.ceil(charWidth * (lines[0]?.length ?? 0));
+    offscreen.height = lineHeight * lines.length;
+
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, offscreen.width, offscreen.height);
+    ctx.fillStyle = "#4ade80";
+    ctx.font = `${fontSize}px monospace`;
+    ctx.textBaseline = "top";
+
+    lines.forEach((line, i) => {
+      ctx.fillText(line, 0, i * lineHeight);
+    });
+
+    offscreen.toBlob((blob) => {
+      if (!blob) return;
+      triggerDownload(URL.createObjectURL(blob), `ascii-cam-${Date.now()}.png`);
+    });
+  }, [asciiArt]);
+
   return (
     <div className="min-h-screen bg-black text-green-400 flex flex-col items-center p-4">
       <h1 className="text-2xl font-mono font-bold mt-4 mb-2 tracking-widest text-green-300">
@@ -193,6 +238,23 @@ export default function AsciiCam() {
               {activeChars === " " ? "[ space ]" : activeChars}
             </span>
           </div>
+        </div>
+      )}
+
+      {asciiArt && (
+        <div className="flex gap-3 mb-4">
+          <button
+            onClick={downloadTxt}
+            className="px-4 py-2 border border-green-700 hover:border-green-400 hover:text-green-300 text-green-600 font-mono text-xs rounded transition-colors"
+          >
+            ↓ Download .txt
+          </button>
+          <button
+            onClick={downloadPng}
+            className="px-4 py-2 border border-green-700 hover:border-green-400 hover:text-green-300 text-green-600 font-mono text-xs rounded transition-colors"
+          >
+            ↓ Download .png
+          </button>
         </div>
       )}
 
