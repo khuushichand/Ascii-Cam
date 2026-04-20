@@ -1,0 +1,160 @@
+import { useEffect, useRef, useState, useCallback } from "react";
+
+const ASCII_CHARS = "@#S%?*+;:,. ";
+
+function brightnessToChar(brightness: number): string {
+  const index = Math.floor((brightness / 255) * (ASCII_CHARS.length - 1));
+  return ASCII_CHARS[index];
+}
+
+export default function AsciiCam() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const animFrameRef = useRef<number | null>(null);
+  const [asciiArt, setAsciiArt] = useState<string>("");
+  const [error, setError] = useState<string>("");
+  const [started, setStarted] = useState(false);
+  const [cols, setCols] = useState(100);
+
+  const CHAR_ASPECT = 0.5;
+
+  const startCamera = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+        setStarted(true);
+        setError("");
+      }
+    } catch (err) {
+      setError(
+        "Could not access camera. Please allow camera permissions and try again."
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || !started) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    function renderFrame() {
+      if (!video || !canvas || video.readyState < 2) {
+        animFrameRef.current = requestAnimationFrame(renderFrame);
+        return;
+      }
+
+      const vidW = video.videoWidth;
+      const vidH = video.videoHeight;
+      if (!vidW || !vidH) {
+        animFrameRef.current = requestAnimationFrame(renderFrame);
+        return;
+      }
+
+      const rows = Math.floor(cols * CHAR_ASPECT * (vidH / vidW));
+      canvas.width = cols;
+      canvas.height = rows;
+
+      ctx.drawImage(video, 0, 0, cols, rows);
+      const imageData = ctx.getImageData(0, 0, cols, rows);
+      const pixels = imageData.data;
+
+      let art = "";
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const idx = (row * cols + col) * 4;
+          const r = pixels[idx];
+          const g = pixels[idx + 1];
+          const b = pixels[idx + 2];
+          const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+          art += brightnessToChar(brightness);
+        }
+        art += "\n";
+      }
+
+      setAsciiArt(art);
+      animFrameRef.current = requestAnimationFrame(renderFrame);
+    }
+
+    animFrameRef.current = requestAnimationFrame(renderFrame);
+
+    return () => {
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+      }
+    };
+  }, [started, cols]);
+
+  useEffect(() => {
+    return () => {
+      if (videoRef.current && videoRef.current.srcObject) {
+        const tracks = (videoRef.current.srcObject as MediaStream).getTracks();
+        tracks.forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-black text-green-400 flex flex-col items-center p-4">
+      <h1 className="text-2xl font-mono font-bold mt-4 mb-2 tracking-widest text-green-300">
+        ASCII CAM
+      </h1>
+      <p className="text-xs font-mono text-green-600 mb-4">
+        Real-time webcam to ASCII art
+      </p>
+
+      {!started && (
+        <button
+          onClick={startCamera}
+          className="mt-4 px-6 py-3 bg-green-700 hover:bg-green-600 text-black font-mono font-bold rounded transition-colors text-sm"
+        >
+          START CAMERA
+        </button>
+      )}
+
+      {error && (
+        <p className="mt-4 text-red-400 font-mono text-sm text-center max-w-sm">
+          {error}
+        </p>
+      )}
+
+      {started && (
+        <div className="flex items-center gap-3 mb-4 font-mono text-xs text-green-500">
+          <label htmlFor="cols-range">Width: {cols} chars</label>
+          <input
+            id="cols-range"
+            type="range"
+            min={40}
+            max={160}
+            step={5}
+            value={cols}
+            onChange={(e) => setCols(Number(e.target.value))}
+            className="accent-green-500"
+          />
+        </div>
+      )}
+
+      <video ref={videoRef} className="hidden" playsInline muted />
+      <canvas ref={canvasRef} className="hidden" />
+
+      {asciiArt && (
+        <pre
+          className="font-mono leading-none text-green-400 overflow-auto max-w-full"
+          style={{ fontSize: `${Math.max(5, Math.floor(700 / cols))}px` }}
+        >
+          {asciiArt}
+        </pre>
+      )}
+
+      {started && !asciiArt && (
+        <p className="font-mono text-green-600 text-sm mt-8 animate-pulse">
+          Loading camera...
+        </p>
+      )}
+    </div>
+  );
+}
