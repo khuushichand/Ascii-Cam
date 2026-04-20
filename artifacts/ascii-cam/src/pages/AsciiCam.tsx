@@ -2,6 +2,14 @@ import { useEffect, useRef, useState, useCallback } from "react";
 
 const ALL_ASCII_CHARS = "@#S%?*+;:,. ";
 
+const RESOLUTION_PRESETS = [
+  { label: "Low", cols: 50 },
+  { label: "Medium", cols: 100 },
+  { label: "High", cols: 150 },
+] as const;
+
+type PresetLabel = (typeof RESOLUTION_PRESETS)[number]["label"] | "Custom";
+
 function brightnessToChar(brightness: number, chars: string): string {
   const index = Math.floor((brightness / 255) * (chars.length - 1));
   return chars[index];
@@ -80,6 +88,19 @@ export default function AsciiCam() {
   const [cols, setCols] = useState(100);
   const [density, setDensity] = useState(ALL_ASCII_CHARS.length);
   const [brightness, setBrightness] = useState(0);
+  const [resolution, setResolution] = useState<PresetLabel>("Medium");
+
+  const handlePresetChange = useCallback((label: PresetLabel) => {
+    setResolution(label);
+    const preset = RESOLUTION_PRESETS.find((p) => p.label === label);
+    if (preset) setCols(preset.cols);
+  }, []);
+
+  const handleColsChange = useCallback((value: number) => {
+    setCols(value);
+    const match = RESOLUTION_PRESETS.find((p) => p.cols === value);
+    setResolution(match ? match.label : "Custom");
+  }, []);
 
   const CHAR_ASPECT = 0.5;
   const activeChars = ALL_ASCII_CHARS.slice(0, density);
@@ -269,6 +290,31 @@ export default function AsciiCam() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-6">
+              {/* Resolution Preset */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-medium text-zinc-400 uppercase tracking-wider">
+                  Resolution
+                </label>
+                <div className="grid grid-cols-3 gap-1 bg-zinc-800 rounded-lg p-1">
+                  {RESOLUTION_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      onClick={() => handlePresetChange(preset.label)}
+                      className={`py-1.5 text-xs font-medium rounded-md transition-colors ${
+                        resolution === preset.label
+                          ? "bg-emerald-600 text-white"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                {resolution === "Custom" && (
+                  <p className="text-xs text-zinc-600 text-center">Custom ({cols} chars)</p>
+                )}
+              </div>
+
               {/* Width */}
               <Slider
                 id="cols-range"
@@ -277,7 +323,7 @@ export default function AsciiCam() {
                 min={40}
                 max={160}
                 step={5}
-                onChange={setCols}
+                onChange={handleColsChange}
                 displayValue={`${cols} chars`}
               />
 
